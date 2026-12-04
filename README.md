@@ -249,15 +249,23 @@ tests and its known-debt entry.
    own tests catch planted bugs (`forgeproof github-facts`), and whether code from the crew corpus
    was ever seen running. `learn` reads only the crew corpus today. Next it also reads the GitHub
    facts, first by hand on a copy, and only then on a schedule (`KNOWN-DEBT.md`, KD-17 (a)).
-2. **More reviewed GitHub projects.** About one project every one to two weeks, chosen for a long
+2. **Learn from people's corrections.** Next, scout and `learn` will suggest what looks true about
+   code that has no reference, for example "this output is always sorted". A suggestion is advice:
+   it is labelled unverified and never counts toward PASS. It becomes a check only after it is
+   turned into a test that can fail and is shown to catch a planted bug. When a person marks a
+   suggestion wrong, the correction is kept and shapes later suggestions, and we will publish how
+   often suggestions get corrected, so anyone can see whether the learning works. Prior art:
+   Daikon infers likely invariants from program runs; CodeRabbit keeps "learnings" from review
+   comments.
+3. **More reviewed GitHub projects.** About one project every one to two weeks, chosen for a long
    history and real tests rather than for stars. Each one is pinned to one commit, licence-checked
    file by file, and signed before scout reads it.
-3. **All six languages.** The pattern library holds Python, R, Rust, Go, C++ and JavaScript. The
+4. **All six languages.** The pattern library holds Python, R, Rust, Go, C++ and JavaScript. The
    scores scout reads exist for Python, R and Rust today; Go, C++ and JavaScript need their own
    extractors first.
-4. **A first release on PyPI**: done. `forgeproof-cli` 0.2.0 (2026-11-26), once KD-2 was fixed so
+5. **A first release on PyPI**: done. `forgeproof-cli` 0.2.0 (2026-11-26), once KD-2 was fixed so
    that an installed copy runs every lens without a source checkout.
-5. **A free web service.** Paste code and have it checked in an isolated sandbox, with no account.
+6. **A free web service.** Paste code and have it checked in an isolated sandbox, with no account.
    You choose whether we may keep your code to improve the checks, and we never show one person's
    code to anyone else. Prefer to keep everything private? Run this repository on your own
    machine. This is a direction, not yet a design: it starts after the steps above, with a legal
