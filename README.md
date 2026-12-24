@@ -183,8 +183,10 @@ the line does not say so yet (`KNOWN-DEBT.md`, KD-6).
 1. Resolves the pattern name in the shipped catalog (`forgeproof/data/gate_catalog.json`).
 2. Loads the shipped reference implementation (`forgeproof/reference/`, byte copies of
    AURA library patterns; commit and sha256 in `reference/ORIGIN.md`).
-3. Runs the user's file in a separate process: fixed seed, 60 s timeout; network cut off where
-   the system supports it (Linux `unshare`), not on macOS.
+3. Runs your file in a separate process: fixed seed, 60 s timeout; network cut off where the
+   system supports it (Linux `unshare`), not on macOS. **This is not a sandbox:** the metamorphic
+   and invariant lenses load your file inside ForgeProof's own process, without that timeout or
+   network cut. Only check code you would be willing to run yourself.
 4. Runs the reference file itself. If that fails or times out, 0.2.1 reports `FAIL` and says so.
 5. Checks the pattern's properties on your results, then runs the lenses. The match with the
    reference's numbers is reported, not required (one exception: see
