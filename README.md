@@ -5,15 +5,15 @@
 > For one release the old `forge-gate` command and `forge_gate` import still work and print a notice
 > (see [`CHANGELOG.md`](CHANGELOG.md)). Links to the old repository address redirect here.
 >
-> **What the name means.** Read it like *waterproof* or *foolproof*: forged code does not get
-> through. "Forge" keeps the project's history. "Proof" comes from the gunsmiths' proof house,
+> **What the name means.** Read it like *waterproof* or *foolproof*: that is the aim, not a
+> guarantee. "Forge" keeps the project's history. "Proof" comes from the gunsmiths' proof house,
 > where every barrel is test-fired with an extra-strong charge before it may be sold. ForgeProof
 > does the same with code: it runs it, plants known faults as controls, and stamps a receipt.
 > Other projects also use the name ForgeProof; this one checks AI-written code **by running it**.
 
 ForgeProof checks code written by AI by **running it**. The released version covers 10 Python
-patterns. For each one it runs your file on fixed test data, checks properties that a right answer
-must have, and tries it through several independent lenses. Every pattern ships with a reference
+patterns. For each one it runs your file on fixed test data, checks properties we expect of a right
+answer, and tries it through several independent lenses. Every pattern ships with a reference
 implementation from the signed AURA pattern library. No language model takes part in any verdict.
 
 A `PASS` means your code met those checks. It does not prove the code is correct: see
@@ -115,7 +115,13 @@ forgeproof verify myfile.py --pattern linear_regression_gd
 
 A verdict is `PASS`, `FAIL`, `UNSTABLE` or `UNSUPPORTED`, with one line per lens. `UNSUPPORTED`
 means a lens could not measure here and says why; it is never a pass in disguise. `UNSTABLE`
-means a lens errored or the references disagreed, so no verdict could be trusted.
+means a lens errored, so no verdict could be trusted. If the versions in other languages disagree
+with each other, the verdict is `FAIL` and the twin-consensus line says why.
+
+Your file must define the same function names as the matching file in `examples/`.
+
+**In CI, look for the `PASS:` line, not only for exit code 0.** Known gap in 0.2.1: a file that
+exits while it is being loaded can end the run with exit code 0 and no verdict at all.
 
 ## What PASS means
 
@@ -123,11 +129,14 @@ means a lens errored or the references disagreed, so no verdict could be trusted
 ran them on. It says nothing about other inputs, and it does not mean the code is safe.
 
 - **`verify` (released, 0.2.1).** The pattern's test harness runs your code on fixed test data and
-  checks properties a right answer must have. For linear regression: the fit explains the data, and
-  the weights land near the true values. Some of these are broad: for four of the 10 patterns the
-  main one is an accuracy of at least 0.75. Whether your numbers match the reference's is reported
-  (`canonical_match`) but does not decide the verdict. The reference must run cleanly, or the
-  verdict is `UNSTABLE`. The other lenses can lower a `PASS`, never raise a `FAIL`.
+  checks properties we expect of a right answer. For linear regression: the fit explains the data, and
+  the weights land near the true values. Some of these are broad: for four of the 10 patterns it
+  checks only that accuracy is at least 0.75. Whether your numbers match the reference's is reported
+  (`canonical_match`) but does not decide the verdict, unless your file exits before the harness
+  can test it. If the reference itself does not run cleanly, 0.2.1 prints `FAIL` with the reason
+  "Oracle run failed or timed out": that is about the reference, not your code. The other lenses
+  can lower a `PASS`, never raise a `FAIL`. `verify` can also reject correct code: a correct
+  k-means that starts from different random points can fail.
 - **Generated checks (in development).** Here `PASS` means your file gave the same results as the
   signed reference on the calls that were run. If the reference is wrong, code with the same
   mistake passes. These checks also still reject some correct code.
@@ -175,7 +184,7 @@ the line does not say so yet (`KNOWN-DEBT.md`, KD-6).
    AURA library patterns; commit and sha256 in `reference/ORIGIN.md`).
 3. Runs the user's file in a separate process: fixed seed, 60 s timeout; network cut off where
    the system supports it (Linux `unshare`), not on macOS.
-4. Runs the reference file itself. If that fails or times out, the verdict is `UNSTABLE`.
+4. Runs the reference file itself. If that fails or times out, 0.2.1 reports `FAIL` and says so.
 5. Checks the pattern's properties on your results, then runs the lenses. The match with the
    reference's numbers is reported, not required.
 6. Returns PASS / FAIL / UNSTABLE / UNSUPPORTED.
