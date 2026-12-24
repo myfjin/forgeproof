@@ -120,8 +120,9 @@ with each other, the verdict is `FAIL` and the twin-consensus line says why.
 
 Your file must define the same function names as the matching file in `examples/`.
 
-**In CI, look for the `PASS:` line, not only for exit code 0.** Known gap in 0.2.1: a file that
-exits while it is being loaded can end the run with exit code 0 and no verdict at all.
+**In CI, require exit code 0 and a line that starts with `PASS: <pattern name>`.** Known gap in
+0.2.1: a file that exits while it is being loaded can end the run with exit code 0 and no verdict
+at all. This guards against accidents, not against a file that prints that line on purpose.
 
 ## What PASS means
 
@@ -186,7 +187,8 @@ the line does not say so yet (`KNOWN-DEBT.md`, KD-6).
    the system supports it (Linux `unshare`), not on macOS.
 4. Runs the reference file itself. If that fails or times out, 0.2.1 reports `FAIL` and says so.
 5. Checks the pattern's properties on your results, then runs the lenses. The match with the
-   reference's numbers is reported, not required.
+   reference's numbers is reported, not required (one exception: see
+   [What PASS means](#what-pass-means)).
 6. Returns PASS / FAIL / UNSTABLE / UNSUPPORTED.
 
 No LLM judgment is used in the verdict path. The gate is execution-backed.
