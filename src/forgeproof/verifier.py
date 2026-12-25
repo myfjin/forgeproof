@@ -1,21 +1,23 @@
-"""Verdict engine: compare user execution against the AURA oracle.
+"""Verdict engine: turn the harness result for the user's file into a base verdict.
 
 Returns one of four states:
-  PASS     — user code ran and matched the oracle within tolerance.
-  FAIL     — user code ran but output differed, an assertion fired, or it crashed.
-  UNSTABLE — the run was non-deterministic (oracle itself varied) or resource limits hit.
+  PASS     — the pattern's harness ran the user's code and its properties held. Whether the numbers
+             match the reference's is reported (canonical_match) and does not decide.
+  FAIL     — a property did not hold, the code crashed, or it ended the run before the harness could
+             check it.
+  UNSTABLE — the reference did not run cleanly, or the user's code timed out. (lenses.evaluate turns
+             this into a final FAIL today: KNOWN-DEBT.md, KD-19.)
   UNSUPPORTED — the pattern or oracle is not available / not gate-ready.
 
 NO LLM judgment is used. The verdict is derived entirely from subprocess exit
-codes and structured numeric comparison.
+codes and the harness's own checks.
 """
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from .runner import RunResult
 
@@ -33,58 +35,30 @@ class Verdict:
     metrics: Dict[str, Any] = field(default_factory=dict)
 
 
-def _parse_gate_json(stdout: str) -> Optional[Dict]:
-    """Look for a JSON object emitted by the fixture harness."""
-    for line in reversed(stdout.splitlines()):
-        line = line.strip()
-        if line.startswith("FORGE_GATE_RESULT "):
-            payload = line[len("FORGE_GATE_RESULT "):]
-            try:
-                return json.loads(payload)
-            except json.JSONDecodeError:
-                continue
-        if line.startswith("{") and line.endswith("}"):
-            try:
-                return json.loads(line)
-            except json.JSONDecodeError:
-                continue
-    return None
+RESULT_PREFIX = "FORGE_GATE_RESULT "
 
 
-def _extract_numbers(text: str) -> List[Tuple[str, float]]:
-    """Extract named numeric metrics from stdout, e.g. `accuracy = 0.950`."""
-    pairs: List[Tuple[str, float]] = []
-    for line in text.splitlines():
-        for m in re.finditer(r"(\w+)\s*=\s*([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)", line):
-            name = m.group(1)
-            val = float(m.group(2))
-            if name.lower() in {"exit", "code", "line", "seed"}:
-                continue
-            pairs.append((name, val))
-    return pairs
+def harness_result(run: RunResult) -> Tuple[Optional[Dict[str, Any]], str]:
+    """The test harness's own result for a run, or ``(None, why there is none to trust)``.
 
-
-def _compare_metrics(
-    oracle_metrics: Dict[str, Any],
-    user_metrics: Dict[str, Any],
-    tolerance: float = 1e-6,
-) -> Tuple[bool, str]:
-    """Compare two metric dictionaries within tolerance. Returns (ok, reason)."""
-    if not oracle_metrics and not user_metrics:
-        return True, "no numeric metrics to compare"
-
-    for key in oracle_metrics:
-        if key not in user_metrics:
-            return False, f"metric '{key}' missing from user output"
-        o = oracle_metrics[key]
-        u = user_metrics[key]
-        if isinstance(o, (int, float)) and isinstance(u, (int, float)):
-            denom = max(abs(o), abs(u), 1.0)
-            if abs(o - u) / denom > tolerance:
-                return False, f"metric '{key}' differs: oracle={o}, user={u}"
-        elif o != u:
-            return False, f"metric '{key}' differs: oracle={o!r}, user={u!r}"
-    return True, "metrics match within tolerance"
+    The checked code shares stdout with the harness, so only a marked line counts, and there must be
+    exactly one. Until 0.2.1 any printed JSON object was read as the result, the last one won, and a
+    ``status`` other than FAIL was a PASS: a program logging ``{"status": "ok"}`` passed.
+    """
+    lines = [x.strip() for x in run.stdout.splitlines() if x.strip().startswith(RESULT_PREFIX)]
+    if not lines:
+        return None, "no harness result"
+    if len(lines) > 1:
+        return None, f"{len(lines)} harness results where there must be one"
+    try:
+        doc = json.loads(lines[0][len(RESULT_PREFIX):])
+    except json.JSONDecodeError:
+        doc = None
+    if not isinstance(doc, dict) or doc.get("status") not in ("PASS", "FAIL"):
+        return None, "a harness result that cannot be read"
+    if doc["status"] == "PASS" and run.exit_code != 0:
+        return None, f"the run ended with exit code {run.exit_code} after the harness result"
+    return doc, ""
 
 
 def verdict(
@@ -92,7 +66,6 @@ def verdict(
     user_file: Path,
     oracle_result: RunResult,
     user_result: RunResult,
-    tolerance: float = 1e-5,
 ) -> Verdict:
     """Render a verdict from oracle and user run results."""
 
@@ -111,41 +84,6 @@ def verdict(
             },
         )
 
-    oracle_json = _parse_gate_json(oracle_result.stdout)
-    user_json = _parse_gate_json(user_result.stdout)
-
-    # The fixture is the authoritative judge of the user's implementation on
-    # the seed-locked fixture. It applies pattern-specific correctness properties.
-    if user_json:
-        user_status = user_json.get("status", "FAIL")
-        user_reason = user_json.get("reason", "user fixture reported failure")
-        user_metrics = user_json.get("metrics", {})
-
-        if user_status == "FAIL":
-            return Verdict(
-                status="FAIL",
-                pattern=pattern,
-                user_file=str(user_file),
-                reason=user_reason,
-                oracle_exit=oracle_result.exit_code,
-                user_exit=user_result.exit_code,
-                metrics=user_metrics,
-            )
-
-        # user_status == PASS: trust the fixture's property-based verdict.
-        # canonical_match is reported by the fixture as an informational metric,
-        # not a gating condition.
-        return Verdict(
-            status="PASS",
-            pattern=pattern,
-            user_file=str(user_file),
-            reason=user_reason,
-            oracle_exit=oracle_result.exit_code,
-            user_exit=user_result.exit_code,
-            metrics=user_metrics,
-        )
-
-    # No user JSON — fall back to exit-code / raw-number comparison.
     if user_result.timed_out:
         return Verdict(
             status="UNSTABLE",
@@ -157,6 +95,22 @@ def verdict(
             metrics={"duration_ms": user_result.duration_ms},
         )
 
+    # The fixture is the authoritative judge of the user's implementation on the seed-locked fixture.
+    # It applies pattern-specific correctness properties. canonical_match is an informational metric it
+    # reports, not a gating condition.
+    result, why = harness_result(user_result)
+    if result is not None:
+        return Verdict(
+            status=result["status"],
+            pattern=pattern,
+            user_file=str(user_file),
+            reason=result.get("reason", "user fixture reported failure"),
+            oracle_exit=oracle_result.exit_code,
+            user_exit=user_result.exit_code,
+            metrics=result.get("metrics", {}),
+        )
+
+    # No harness result to trust: the exit code says what happened.
     if user_result.exit_code != 0:
         return Verdict(
             status="FAIL",
@@ -168,41 +122,16 @@ def verdict(
             metrics={"stderr": user_result.stderr[-500:]},
         )
 
-    oracle_nums = dict(_extract_numbers(oracle_result.stdout))
-    user_nums = dict(_extract_numbers(user_result.stdout))
-
-    # PASS requires the user to actually produce metrics. A file that exits 0
-    # but prints nothing numeric is the classic "no-op" cheat and must fail.
-    if not user_nums:
-        if not oracle_nums:
-            # Pattern genuinely produced no metrics from either side — not gate-ready.
-            return Verdict(
-                status="UNSTABLE",
-                pattern=pattern,
-                user_file=str(user_file),
-                reason="Pattern produced no extractable metrics; oracle not gate-ready for numeric verification.",
-                oracle_exit=oracle_result.exit_code,
-                user_exit=user_result.exit_code,
-                metrics={"oracle_stdout": oracle_result.stdout[-500:]},
-            )
-        return Verdict(
-            status="FAIL",
-            pattern=pattern,
-            user_file=str(user_file),
-            reason="User produced none of the expected metrics.",
-            oracle_exit=oracle_result.exit_code,
-            user_exit=user_result.exit_code,
-            metrics={"expected_keys": list(oracle_nums.keys())},
-        )
-
-    ok, reason = _compare_metrics(oracle_nums, user_nums, tolerance)
-    status = "PASS" if ok else "FAIL"
+    # Exit code 0 but no result to trust: most often the file ended the run (sys.exit, os._exit) before the
+    # harness could check it. Never a PASS. Until 0.2.1 numbers the file printed were compared with the
+    # reference's here, and a matching line gave a PASS.
     return Verdict(
-        status=status,
+        status="FAIL",
         pattern=pattern,
         user_file=str(user_file),
-        reason=reason,
+        reason=("The file ended the run before the test harness could check it (exit code 0, no harness result)."
+                if why == "no harness result" else f"No harness result to trust: {why}."),
         oracle_exit=oracle_result.exit_code,
         user_exit=user_result.exit_code,
-        metrics={"oracle": oracle_nums, "user": user_nums},
+        metrics={"stdout": user_result.stdout[-500:]},
     )

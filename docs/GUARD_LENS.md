@@ -132,9 +132,12 @@ a meaningful verdict. Common causes:
   `None`), so the fixture probably did not exercise the algorithm.
 * The poisoned parameter produced output identical to the clean baseline,
   proving the parameter was unreachable.
-* The fixture has no scalar parameters to test.
 * The fixture exceeded the wall-clock timeout, CPU limit, or memory limit
   (submitted code is run in a sandboxed subprocess with hard limits).
+
+A function with no scalar parameters gives `PASS`, "no scalar parameters found to test": nothing was
+measured, so read that line as "not checked". A decorator without `functools.wraps` has the same effect
+(`KNOWN-DEBT.md`, KD-21).
 
 `INCONCLUSIVE` is **never collapsed into PASS** and **never gates**. "Could not
 measure" and "measured and clean" are different facts. A harness that cannot

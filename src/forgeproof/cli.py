@@ -79,7 +79,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
         user_file=user_file,
         oracle_result=oracle_result,
         user_result=user_result,
-        tolerance=args.tolerance,
     )
 
     # KEYSTONE: one verdict from every selected lens. See forgeproof/lenses.py for
@@ -100,6 +99,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
         lenses=selected,
         timeout=args.timeout,
         short_circuit=not args.no_short_circuit,
+        memory_mb=args.memory_mb,
+        no_network=not args.allow_network,
     )
 
     if args.json:
@@ -212,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     verify_parser.add_argument("user_file", help="Python file to verify")
     verify_parser.add_argument("--pattern", required=True, help="pattern name from catalog")
     verify_parser.add_argument("--timeout", type=float, default=VERIFY_TIMEOUT, help="seconds (default 60)")
-    verify_parser.add_argument("--tolerance", type=float, default=1e-5, help="numeric comparison tolerance")
+    verify_parser.add_argument("--tolerance", type=float, default=1e-5, help="no effect since 0.2.2 (PASS never depends on matching numbers); kept so old commands still run")
     verify_parser.add_argument("--allow-network", action="store_true", help="do not drop network namespace")
     verify_parser.add_argument("--memory-mb", type=int, default=VERIFY_MEMORY_MB, help="memory limit in MB")
     verify_parser.add_argument(

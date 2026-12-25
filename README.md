@@ -38,7 +38,7 @@ ForgeProof asks two questions that do not depend on trusting the author:
 
 ## Status
 
-Alpha (0.2.1), on PyPI as [`forgeproof-cli`](https://pypi.org/project/forgeproof-cli/)
+Alpha (0.2.2), on PyPI as [`forgeproof-cli`](https://pypi.org/project/forgeproof-cli/)
 (`forgeproof` is too close to an existing project there); the command and the import are
 `forgeproof`. It has no outside users that we know of yet.
 
@@ -89,7 +89,7 @@ ForgeProof reads no other project unless you tell it where. Each setting is an
 environment variable, or a key in `config.toml` `[paths]` (per host, not tracked; copy
 `config.example.toml`). The environment wins.
 
-Until 0.2.0 every setting was `FORGE_GATE_<NAME>`. Those old names still work (0.2.1 reads
+Until 0.2.0 every setting was `FORGE_GATE_<NAME>`. Those old names still work (since 0.2.1 it reads
 `FORGEPROOF_<NAME>` first, then the old name, and prints one line on stderr when the old name is
 used) and stop working in 0.3.0.
 
@@ -120,22 +120,23 @@ with each other, the verdict is `FAIL` and the twin-consensus line says why.
 
 Your file must define the same function names as the matching file in `examples/`.
 
-**In CI, require exit code 0 and a line that starts with `PASS: <pattern name>`.** Known gap in
-0.2.1: a file that exits while it is being loaded can end the run with exit code 0 and no verdict
-at all. This guards against accidents, not against a file that prints that line on purpose.
+**In CI, require exit code 0 and a line that starts with `PASS: <pattern name>`.** **Use 0.2.2
+or later:** in 0.2.1 and older, a file that exits while it is being loaded could end the run with exit
+code 0 and no verdict, or with a `PASS` line it printed itself. 0.2.2 closes that. It guards against
+accidents and simple tricks, not against code written to fool the test harness from inside.
 
 ## What PASS means
 
 **PASS is conformance, not correctness.** Your code met the checks ForgeProof ran, on the inputs it
 ran them on. It says nothing about other inputs, and it does not mean the code is safe.
 
-- **`verify` (released, 0.2.1).** The pattern's test harness runs your code on fixed test data and
+- **`verify` (released, 0.2.2).** The pattern's test harness runs your code on fixed test data and
   checks properties we expect of a right answer. For linear regression: the fit explains the data, and
   the weights land near the true values. Some of these are broad: for four of the 10 patterns it
   checks only that accuracy is at least 0.75. Whether your numbers match the reference's is reported
-  (`canonical_match`) but does not decide the verdict, unless your file exits before the harness
-  can test it. If the reference itself does not run cleanly, 0.2.1 prints `FAIL` with the reason
-  "Oracle run failed or timed out": that is about the reference, not your code. The other lenses
+  (`canonical_match`) but never decides the verdict. If the reference itself does not run cleanly,
+  0.2.2 prints `FAIL` with the reason "Oracle run failed or timed out": that is about the reference,
+  not your code (`KNOWN-DEBT.md`, KD-19). The other lenses
   can lower a `PASS`, never raise a `FAIL`. `verify` can also reject correct code: a correct
   k-means that starts from different random points can fail.
 - **Generated checks (in development).** Here `PASS` means your file gave the same results as the
@@ -145,7 +146,8 @@ ran them on. It says nothing about other inputs, and it does not mean the code i
   prove that it is right.
 - **Read the lens lines too.** A `PASS` can carry lenses that said `UNSUPPORTED`.
 
-*Definition as of 2026-12-24. When it changes, this section will say so.*
+*Definition as of 2026-12-25 (0.2.2: matching numbers can no longer give a `PASS`). When it changes,
+this section will say so.*
 
 ## The lenses
 
@@ -183,14 +185,13 @@ the line does not say so yet (`KNOWN-DEBT.md`, KD-6).
 1. Resolves the pattern name in the shipped catalog (`forgeproof/data/gate_catalog.json`).
 2. Loads the shipped reference implementation (`forgeproof/reference/`, byte copies of
    AURA library patterns; commit and sha256 in `reference/ORIGIN.md`).
-3. Runs your file in a separate process: fixed seed, 60 s timeout; network cut off where the
-   system supports it (Linux `unshare`), not on macOS. **This is not a sandbox:** the metamorphic
-   and invariant lenses load your file inside ForgeProof's own process, without that timeout or
-   network cut. Only check code you would be willing to run yourself.
-4. Runs the reference file itself. If that fails or times out, 0.2.1 reports `FAIL` and says so.
+3. Runs your file in a separate process: fixed seed, 60 s timeout. Where the system supports it
+   (Linux `unshare`, not macOS) this run has no network; the determinism and guard lenses, which run
+   your file again, do not have that cut yet. **This is not a sandbox:** the code runs with your user's
+   rights and can read and change your files. Only check code you would be willing to run yourself.
+4. Runs the reference file itself. If that fails or times out, 0.2.2 reports `FAIL` and says so.
 5. Checks the pattern's properties on your results, then runs the lenses. The match with the
-   reference's numbers is reported, not required (one exception: see
-   [What PASS means](#what-pass-means)).
+   reference's numbers is reported, not required.
 6. Returns PASS / FAIL / UNSTABLE / UNSUPPORTED.
 
 No LLM judgment is used in the verdict path. The gate is execution-backed.

@@ -150,6 +150,14 @@ def mine(pattern, n=100):
 
 
 def verify(user_file, pattern):
+    """``verify_here`` in a child process: the checked file never runs in the caller's (0.2.2)."""
+    from forgeproof.lens_tools.child import call
+
+    status, reason = call("invariant", Path(user_file), pattern)
+    return status, reason
+
+
+def verify_here(user_file, pattern):
     cpath = CONTRACTS / f"{pattern}.json"
     if pattern not in ADAPTERS or not cpath.exists():
         return "UNSUPPORTED", "no adapter or contract for pattern"

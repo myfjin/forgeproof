@@ -34,6 +34,11 @@ class RunResult:
     oom_killed: bool = False
 
 
+def _text(out) -> str:
+    """What a timed-out run had printed. subprocess gives bytes here even with ``text=True``."""
+    return out.decode(errors="replace") if isinstance(out, bytes) else (out or "")
+
+
 _UNSHARE_OK: Optional[bool] = None
 
 
@@ -75,7 +80,7 @@ def run_file(
     extra_args: Optional[List[str]] = None,
     no_network: bool = True,
     memory_mb: int = 512,
-    cpu_seconds: int = 60,
+    cpu_seconds: Optional[int] = None,
 ) -> RunResult:
     """Run a Python file in a fresh subprocess and capture everything.
 
@@ -85,9 +90,10 @@ def run_file(
         extra_args: arguments to pass to the script.
         no_network: if True and `unshare` is available, drop the network namespace.
         memory_mb: soft memory limit in MB (set via RLIMIT_AS when not root).
-        cpu_seconds: soft CPU limit in seconds (set via RLIMIT_CPU when not root).
+        cpu_seconds: CPU limit in seconds (RLIMIT_CPU); by default 60, or the timeout when that is longer.
     """
     cmd = _build_cmd(target, extra_args)
+    cpu = cpu_seconds if cpu_seconds is not None else max(60, int(timeout) + 1)
 
     env = os.environ.copy()
     # Reduce determinism-breaking env leakage.
@@ -100,7 +106,7 @@ def run_file(
         try:
             max_mem = memory_mb * 1024 * 1024
             resource.setrlimit(resource.RLIMIT_AS, (max_mem, max_mem))
-            resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
         except (OSError, ValueError):
             pass
 
@@ -114,6 +120,7 @@ def run_file(
             cmd,
             capture_output=True,
             text=True,
+            errors="replace",   # the checked code may print bytes that are not text
             timeout=timeout,
             env=env,
             preexec_fn=_preexec if sys.platform != "win32" else None,
@@ -132,8 +139,8 @@ def run_file(
         duration_ms = int((end.elapsed - start.elapsed) * 1000)
         return RunResult(
             exit_code=-9,
-            stdout=exc.stdout or "",
-            stderr=exc.stderr or "",
+            stdout=_text(exc.stdout),
+            stderr=_text(exc.stderr),
             duration_ms=duration_ms,
             timed_out=True,
         )

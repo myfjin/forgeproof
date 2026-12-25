@@ -287,7 +287,7 @@ is reviewed by a seat that did not build it.
     and not 6b-2.
   - (h) KD-11 (j) is still open. A crash between append and report swap leaves a row without its
     PASS card, which errs to candidate, the safe side.
-  - Crew review 2026-11-14 (5S + 6E; adjudication `aura-docs/Forge Gate/ADJUDICATION-6b2-crew-20261114.md`).
+  - Crew review 2026-11-14 (5S + 6E; adjudication in the private note ADJUDICATION-6b2-crew-20261114).
     5S F1 (a symlinked gate history read as clean) is FIXED in 9ba46af. Open from the review:
   - (k) 6E D1: `probe_for` hashes `item["body"].encode("utf-8")`, the export's JSON string, not the
     original on-disk bytes. Upstream newline or encoding normalisation would let a file that is not
@@ -706,3 +706,57 @@ How the lane works: `docs/github-lane.md`.
 - **Owner:** (a) the maintainer + Claude; (d) the maintainer; the rest Claude. **Decide by:** (a) after the
   GitHub-lane loop closes; (b), (e), (f), (h),
   (l), (m), (n) by 2026-12-15 (the next GitHub-lane design doc); (d) at the post-11-28 crew review.
+
+## KD-18 · the guard lens's NaN count for kmeans changes from run to run
+
+- **What:** for `kmeans_clustering`, the guard lens prints `kmeans(tolerance=NaN) componentwise: N finite component(s)
+  changed vs clean across 3 shape(s)`, and N differs between runs of the same file on the same machine
+  (`src/forgeproof/lens_tools/guard_lens.py`, the componentwise NaN probe). Two runs of `verify` are therefore not
+  byte-identical for this pattern. Likely cause, not proven: the reference draws its starting centroids with
+  `random.sample` and nothing seeds it, so the clean run and the NaN run can start from different centroids.
+- **Seen:** 2026-12-10, Python 3.11 on macOS, 8 runs in a row: N = 12, 8, 12, 4, 12, 12, 12, 4. The other output lines
+  were the same and every run exited 0. `PYTHONHASHSEED=0` does not stop it (4, 8, 4, 8, 8, 12 in 6 runs).
+- **Reproduce:** run this several times and compare N:
+  `forgeproof verify src/forgeproof/reference/kmeans_clustering.py --pattern kmeans_clustering | grep componentwise`
+- **Done looks like:** the clean call and the poisoned call start from the same random state, a test that runs the
+  probe several times and gets one count (it fails on today's code), and the verdicts of the other patterns unchanged.
+- **Owner:** Claude. **Decide by:** 2027-03-31.
+
+## KD-19 · `verify` says FAIL in two cases where another word would be more honest
+
+- **What:** (a) when the shipped reference itself does not run, the verifier says `UNSTABLE`, but `evaluate()` in
+  `src/forgeproof/lenses.py` treats every base result other than `PASS` and `UNSUPPORTED` as an objection, so the
+  final verdict is `FAIL`. The same happens when the checked file times out. (b) A correct file whose function has
+  another name than the pattern's gets `FAIL`, "User process exited non-zero"; nothing was measured, so
+  `UNSUPPORTED` would be the honest word.
+- **Seen:** 2026-12-24, 0.2.1 from PyPI. (a) With one reference file broken on purpose, a correct file got `FAIL`,
+  "Oracle run failed or timed out"; `PASS` before the break and after the repair. (b) One renamed function.
+- **Why it is only written down:** neither can turn wrong code into a `PASS`. Changing a verdict word can break
+  scripts that read it, so it needs its own release and note.
+- **Done looks like:** (a) a broken reference gives a final `UNSTABLE`; (b) a missing function gives `UNSUPPORTED`
+  with the expected name in the reason; a test for each that fails on today's code.
+- **Owner:** Claude. **Decide by:** 2027-03-31.
+
+## KD-20 · two lenses do not follow all of `verify`'s limits
+
+- **What:** (a) the guard lens stops after 60 s whatever `--timeout` says (`_run_guard` in
+  `src/forgeproof/lenses.py`), and then the verdict is `UNSTABLE`. `gradient_descent_momentum` needs about 40 s
+  of CPU time there, so a correct file can fail on a slow or busy machine. (b) The guard and determinism lenses
+  start the checked file without the network cut that the main run has on Linux.
+- **Seen:** 2026-12-25, macOS, `examples/gradient_descent_momentum_good.py`: "guard lens timed out" in 2 of 4 runs
+  while other jobs ran. The lens alone took 67 to 86 s, with the 0.2.1 code as well. (b) was read in the code.
+- **Done looks like:** both lenses run the file through `runner.run_file` with `verify`'s limits, and the
+  momentum example passes in a run that is given twice the time.
+- **Owner:** Claude. **Decide by:** 2027-03-31.
+
+## KD-21 · a decorator without `functools.wraps` hides a function from the guard lens
+
+- **What:** the guard lens reads a function's parameters from its signature. A decorator that does not use
+  `functools.wraps` shows `(*args, **kwargs)` instead, so the lens finds nothing to test and says `PASS`, "no scalar
+  parameters found to test". Code that mishandles NaN then keeps its `PASS`. `docs/GUARD_LENS.md` said this case was
+  `INCONCLUSIVE` until 0.2.2.
+- **Seen:** 2026-12-25, 0.2.1 from PyPI and 0.2.2, with a decorated `linear_regression_gd` that replaces a NaN
+  learning rate by a number.
+- **Done looks like:** a function whose parameters cannot be read gives `UNSUPPORTED` from this lens, never `PASS`,
+  with a test that fails on today's code.
+- **Owner:** Claude. **Decide by:** 2027-03-31.

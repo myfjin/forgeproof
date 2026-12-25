@@ -47,7 +47,18 @@ def _category_for_pattern(pattern: str) -> str:
 
 
 def run_metamorphic(user_file: Path, pattern: str) -> Tuple[str, List[RelationResult], str]:
-    """Run metamorphic relations for a pattern against a user file.
+    """``check_here`` in a child process: the checked file never runs in the caller's (0.2.2)."""
+    from forgeproof.lens_tools.child import ChildFailed, call
+
+    try:
+        verdict, rows, summary = call("metamorphic", user_file, pattern)
+    except ChildFailed as exc:
+        return "ERROR", [], str(exc)
+    return verdict, [RelationResult(*row) for row in rows], summary
+
+
+def check_here(user_file: Path, pattern: str) -> Tuple[str, List[RelationResult], str]:
+    """Run metamorphic relations for a pattern against a user file, in this process.
 
     Returns (verdict, results, summary). Verdict is RELATION-PASS, RELATION-FAIL,
     UNSUPPORTED, or ERROR.
