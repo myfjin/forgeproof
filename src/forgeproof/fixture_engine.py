@@ -52,8 +52,8 @@ def approx_eq(a: Any, b: Any, rel_tol: float = 1e-5, abs_tol: float = 1e-8) -> b
 
 
 def emit(result: Dict[str, Any]) -> None:
-    """Print the structured gate result line."""
-    print("FORGE_GATE_RESULT " + json.dumps(result, sort_keys=True, default=str))
+    """Print the structured gate result line, on a line of its own: the checked code may have left one open."""
+    print("\nFORGE_GATE_RESULT " + json.dumps(result, sort_keys=True, default=str))
 
 
 def run_both(

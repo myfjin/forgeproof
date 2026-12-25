@@ -1,6 +1,7 @@
 # Getting started with ForgeProof
 
-ForgeProof is **install-from-git** while it is alpha (0.1.0). There is no PyPI package yet.
+ForgeProof is alpha. To use it, `pip install forgeproof-cli` is enough. This guide installs from git
+instead, because it also uses the examples and the tests, which are not in the PyPI package.
 
 This guide takes you from nothing to a real verdict on a real file, then shows you how to tell
 whether a test suite actually tests anything. It also says plainly what ForgeProof does not do
@@ -62,7 +63,8 @@ that ran (a `FAIL` stops at the first lens that objects):
   pass in disguise. Twin-consensus compares your code with the same pattern written in other
   languages, so it needs a checkout of the AURA pattern library; until `FORGEPROOF_LIBRARY_DIR`
   points at one, it says so and steps aside.
-- `UNSTABLE` means a lens errored or the references disagreed, so no verdict could be trusted.
+- `UNSTABLE` means a lens errored, so no verdict could be trusted. If the versions in other languages
+  disagree with each other, the verdict is `FAIL` and the twin-consensus line says why.
 - **Known oddity:** `kmeans_clustering_good.py` shows `determinism FAIL` inside a `PASS`. k-means
   can settle on different valid answers from run to run, so that lens is advisory for this one
   pattern; the line does not say so yet (`KNOWN-DEBT.md`, KD-6).

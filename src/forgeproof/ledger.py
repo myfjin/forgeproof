@@ -1,6 +1,6 @@
 """ForgeProof's two ledgers: exposure and outcome (design v1.4.5 §4a.5, build step 8a).
 
-Decisions: ``~/aura-docs/Forge Gate/DECISIONS-8a-ledgers-20261115.md`` G1-G8 (the maintainer, 2026-11-15).
+Decisions: the private note DECISIONS-8a-ledgers-20261115, G1-G8 (the maintainer, 2026-11-15).
 
 * **exposure** (``exposure.jsonl``): one row per result scout showed (query, result id, rank,
   the lens that surfaced it, time). Writer ``scout-search``.

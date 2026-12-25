@@ -229,6 +229,7 @@ def _relation_frame(results: Any) -> Dict[str, str]:
 
 
 _DDMIN_LENGTH_FLOOR = 8      # per 6E Q3: skip ddmin on trivially-minimal input
+_DDMIN_STEP_SECONDS = 5.0    # a cut-down file can loop for ever; such a step counts as "does not fail"
 _DDMIN_MAX_STEPS = 40        # bound the cost — each step is a full metamorphic rerun
 
 
@@ -262,8 +263,10 @@ def _shrink_metamorphic_source(
             tf.write("".join(subset_lines))
             tmp = Path(tf.name)
         try:
+            from forgeproof.lens_tools import child
             from forgeproof.lens_tools.metamorphic.runner import run_metamorphic
-            v, _, _ = run_metamorphic(tmp, pattern)
+            with child.limits(timeout=_DDMIN_STEP_SECONDS):
+                v, _, _ = run_metamorphic(tmp, pattern)
             return v == "RELATION-FAIL"
         finally:
             try:
@@ -608,8 +611,12 @@ def _run_determinism_once(user_file: Path, pattern: str, timeout: float) -> Lens
     harness = tmpdir / "run_one.py"
     harness.write_text(textwrap.dedent(f"""
         import json
+        import os
         import random
         import sys
+        # Our answer goes out on a private copy of stdout; what the checked code prints goes to stderr.
+        answer = os.fdopen(os.dup(1), "w")
+        os.dup2(2, 1)
         sys.path.insert(0, {str(_PKG_PARENT)!r})
         from forgeproof.fixture_engine import get_fn, load_module
 
@@ -650,7 +657,7 @@ def _run_determinism_once(user_file: Path, pattern: str, timeout: float) -> Lens
             out = user_fn(*args, **kwargs)
         except Exception as exc:
             out = {{"_error": repr(exc)}}
-        print(json.dumps(_can(out)))
+        print(json.dumps(_can(out)), file=answer, flush=True)
     """), encoding="utf-8")
 
     outputs: list[Any] = []
@@ -664,12 +671,12 @@ def _run_determinism_once(user_file: Path, pattern: str, timeout: float) -> Lens
                 env["PYTHONDONTWRITEBYTECODE"] = "1"
                 proc = subprocess.run(
                     [runner, str(harness), str(i), str(user_file)],
-                    capture_output=True, text=True, timeout=timeout,
+                    capture_output=True, text=True, errors="replace", timeout=timeout,
                     env=env,
                 )
                 if proc.returncode != 0:
                     return LensResult("determinism", "ERROR", f"run {i} exited {proc.returncode}: {proc.stderr[-200:]}")
-                raw = json.loads(proc.stdout.splitlines()[-1])
+                raw = json.loads(proc.stdout)
                 outputs.append(_canonicalize(raw))
             except Exception as exc:
                 return LensResult("determinism", "ERROR", f"run {i} failed: {type(exc).__name__}: {exc}")
@@ -781,6 +788,7 @@ def _run_guard(user_file: Path, timeout: float) -> LensResult:
             cmd,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=min(timeout, 60.0),
             env={**__import__("os").environ, "PYTHONDONTWRITECOMPILE": "1"},
         )
@@ -848,6 +856,8 @@ def evaluate(
     lenses: List[str],
     timeout: float = 60.0,
     short_circuit: bool = True,
+    memory_mb: int = 512,
+    no_network: bool = True,
 ) -> GateVerdict:
     """Run the selected lenses over an already-computed base verdict and reduce.
 
@@ -868,10 +878,12 @@ def evaluate(
     # we stop there. With short_circuit=False we still gather them as evidence --
     # the verdict is unchanged, we simply show the full picture.
     if base_status == "PASS" or not short_circuit:
-        if "metamorphic" in lenses:
-            results.append(_run_metamorphic(user_file, pattern))
-        if "invariant" in lenses:
-            results.append(_run_invariant(user_file, pattern))
+        from forgeproof.lens_tools import child
+        with child.limits(timeout=timeout, memory_mb=memory_mb, no_network=no_network):
+            if "metamorphic" in lenses:
+                results.append(_run_metamorphic(user_file, pattern))
+            if "invariant" in lenses:
+                results.append(_run_invariant(user_file, pattern))
         if "twin-consensus" in lenses:
             results.append(_run_twin(user_file, pattern, timeout))
         if "determinism" in lenses:
@@ -910,14 +922,17 @@ def evaluate(
 
 
 def render(v: GateVerdict, show_table: bool) -> str:
-    lines = [f"{v.status}: {v.pattern}", f"  file:   {v.user_file}", f"  reason: {v.reason}"]
+    def one(text: Any) -> str:   # a reason can quote the checked code; it must not start a line of its own
+        return " ".join(str(text).splitlines())
+
+    lines = [f"{v.status}: {v.pattern}", f"  file:   {one(v.user_file)}", f"  reason: {one(v.reason)}"]
     if v.metrics:
         lines.append(f"  metrics: {v.metrics}")
     if show_table:
         lines.append("  lenses:")
         for l in v.lenses:
             mark = "<<" if l.objected else "  "
-            lines.append(f"    {l.name:<18} {l.status:<12} {mark} {l.reason}")
+            lines.append(f"    {l.name:<18} {l.status:<12} {mark} {one(l.reason)}")
             for d in l.detail:
-                lines.append(f"        - {d}")
+                lines.append(f"        - {one(d)}")
     return "\n".join(lines)

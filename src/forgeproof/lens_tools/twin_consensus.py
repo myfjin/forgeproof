@@ -29,6 +29,7 @@ PKG = Path(__file__).resolve().parents[1]
 from forgeproof.catalog import CatalogError, load_aura_catalog, resolve_pattern
 from forgeproof.config import NotConfigured, library_dir
 from forgeproof.runner import run_file
+from forgeproof.verifier import harness_result
 from forgeproof.verifier import verdict
 
 
@@ -45,22 +46,6 @@ class TwinConsensus:
     metrics: Dict[str, Any] = field(default_factory=dict)
 
 
-def _extract_gate_json(stdout: str) -> Optional[Dict]:
-    for line in reversed(stdout.splitlines()):
-        line = line.strip()
-        if line.startswith("FORGE_GATE_RESULT "):
-            try:
-                return json.loads(line[len("FORGE_GATE_RESULT "):])
-            except json.JSONDecodeError:
-                continue
-        if line.startswith("{") and line.endswith("}"):
-            try:
-                return json.loads(line)
-            except json.JSONDecodeError:
-                continue
-    return None
-
-
 def _run_fixture(fixture: Path, user_file: Path, timeout: float) -> Dict[str, Any]:
     """Run a Python fixture against a user file; return its structured result."""
     result = run_file(
@@ -70,7 +55,7 @@ def _run_fixture(fixture: Path, user_file: Path, timeout: float) -> Dict[str, An
         no_network=True,
         memory_mb=512,
     )
-    payload = _extract_gate_json(result.stdout) or {}
+    payload = (None if result.timed_out else harness_result(result)[0]) or {}
     return {
         "exit": result.exit_code,
         "status": payload.get("status", "FAIL"),

@@ -3,7 +3,7 @@
 A chaos PASS card makes a row **hard**. There is no human countersign in that path (§4.3). So
 a scout chaos PASS must mean exactly what the validator's ``chaos_scan.py`` PASS means, and it
 must never be easier to get. The semantics, read and measured, are in
-``~/aura-docs/Forge Gate/CHAOS-SEMANTICS-6b2-20261113.md``. In short:
+the private note CHAOS-SEMANTICS-6b2-20261113. In short:
 
 - The validator's chaos is a CLOSED list of 19 hand-written probes. Each probe is tied to one
   library file and paired with a negative control (NC), an unsafe twin that must die to the same

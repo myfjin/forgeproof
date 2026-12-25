@@ -661,7 +661,11 @@ def _load_module(path: Path) -> Any:
         """
         import importlib.util
         import inspect
+        import os
         import sys
+        # Our answer goes out on a private copy of stdout; what the checked code prints goes to stderr.
+        answer = os.fdopen(os.dup(1), "w", encoding="utf-8", errors="backslashreplace")
+        os.dup2(2, 1)
         path = sys.argv[1]
         spec = importlib.util.spec_from_file_location("guard_fixture_under_test", path)
         mod = importlib.util.module_from_spec(spec)
@@ -673,7 +677,7 @@ def _load_module(path: Path) -> Any:
             obj = getattr(mod, name)
             if callable(obj) and inspect.isfunction(obj) and obj.__module__ == mod.__name__:
                 names.append(name)
-        print("\\n".join(names))
+        print("\\n".join(names), file=answer, flush=True)
         """
     ).strip() + "\n"
 
@@ -687,6 +691,7 @@ def _load_module(path: Path) -> Any:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
             start_new_session=True,
             preexec_fn=_limit_resources,
         )
@@ -775,7 +780,11 @@ def _run_fixture_call(path: Path, fn_name: str, args_json: str) -> Tuple[bool, A
         import importlib.util
         import inspect
         import json
+        import os
         import sys
+        # Our answer goes out on a private copy of stdout; what the checked code prints goes to stderr.
+        answer = os.fdopen(os.dup(1), "w", encoding="utf-8", errors="backslashreplace")
+        os.dup2(2, 1)
 
         def _json_safe(obj):
             if isinstance(obj, bool):
@@ -809,9 +818,9 @@ def _run_fixture_call(path: Path, fn_name: str, args_json: str) -> Tuple[bool, A
         bound.apply_defaults()
         try:
             result = fn(*bound.args, **bound.kwargs)
-            print("RESULT: " + json.dumps(_json_safe(result)))
+            print("RESULT: " + json.dumps(_json_safe(result)), file=answer, flush=True)
         except Exception as exc:
-            print("RAISED: " + type(exc).__name__ + ": " + str(exc))
+            print("RAISED: " + type(exc).__name__ + ": " + str(exc), file=answer, flush=True)
         """
     ).strip() + "\n"
 
@@ -825,6 +834,7 @@ def _run_fixture_call(path: Path, fn_name: str, args_json: str) -> Tuple[bool, A
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
             start_new_session=True,
             preexec_fn=_limit_resources,
         )
@@ -1219,6 +1229,15 @@ def evaluate_fixture(path: Path) -> Tuple[str, str, List[str], Dict[str, Any]]:
     return "PASS", "all scalar NaN/Inf inputs handled or propagated cleanly", detail, scope
 
 
+# None means sys.stdout. Run as a program, the lens loads the checked file in this very process, so its
+# answer goes out on a private copy of stdout and what the file prints goes to stderr (0.2.2).
+_ANSWER: Any = None
+
+
+def _say(text: str) -> None:
+    print(text, file=_ANSWER, flush=True)
+
+
 def main(argv: List[str]) -> int:
     ap = argparse.ArgumentParser(description="Guard lens (NaN/Inf finiteness)")
     ap.add_argument("--fixture", required=True, help="Python fixture file to analyse")
@@ -1226,25 +1245,27 @@ def main(argv: List[str]) -> int:
 
     fixture = Path(args.fixture).resolve()
     if not fixture.exists():
-        print("verdict:INCONCLUSIVE fixture not found")
-        print("detail: path does not exist")
+        _say("verdict:INCONCLUSIVE fixture not found")
+        _say("detail: path does not exist")
         return 0
 
     verdict, reason, detail, scope = evaluate_fixture(fixture)
-    print(f"verdict:{verdict} {reason}")
+    _say(f"verdict:{verdict} {reason}")
     if detail:
         for line in detail[:50]:
-            print(f"detail:{line}")
-    print(f"scope:params_total={scope['params_total']}")
-    print(f"scope:params_judged={scope['params_judged']}")
-    print(f"scope:params_unreachable={scope['params_unreachable']}")
-    print(f"scope:params_unexercised={scope['params_unexercised']}")
-    print(f"scope:params_aborted={scope['params_aborted']}")
-    print(f"scope:functions_total={scope['functions_total']}")
-    print(f"scope:functions_scanned={scope['functions_scanned']}")
-    print(f"scope:mode={scope['mode']}")
+            _say(f"detail:{line}")
+    _say(f"scope:params_total={scope['params_total']}")
+    _say(f"scope:params_judged={scope['params_judged']}")
+    _say(f"scope:params_unreachable={scope['params_unreachable']}")
+    _say(f"scope:params_unexercised={scope['params_unexercised']}")
+    _say(f"scope:params_aborted={scope['params_aborted']}")
+    _say(f"scope:functions_total={scope['functions_total']}")
+    _say(f"scope:functions_scanned={scope['functions_scanned']}")
+    _say(f"scope:mode={scope['mode']}")
     return 0
 
 
 if __name__ == "__main__":
+    _ANSWER = os.fdopen(os.dup(1), "w", encoding="utf-8", errors="backslashreplace")
+    os.dup2(2, 1)
     raise SystemExit(main(sys.argv))
