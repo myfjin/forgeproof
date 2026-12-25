@@ -5,16 +5,19 @@
 > For one release the old `forge-gate` command and `forge_gate` import still work and print a notice
 > (see [`CHANGELOG.md`](CHANGELOG.md)). Links to the old repository address redirect here.
 >
-> **What the name means.** Read it like *waterproof* or *foolproof*: forged code does not get
-> through. "Forge" keeps the project's history. "Proof" comes from the gunsmiths' proof house,
+> **What the name means.** Read it like *waterproof* or *foolproof*: that is the aim, not a
+> guarantee. "Forge" keeps the project's history. "Proof" comes from the gunsmiths' proof house,
 > where every barrel is test-fired with an extra-strong charge before it may be sold. ForgeProof
 > does the same with code: it runs it, plants known faults as controls, and stamps a receipt.
 > Other projects also use the name ForgeProof; this one checks AI-written code **by running it**.
 
-ForgeProof checks code written by AI by **running it** next to a known-correct version on the
-same inputs, and reports whether it behaves correctly. The known-correct versions come from the
-signed AURA pattern library and ship inside the package. No language model takes part in any
-verdict.
+ForgeProof checks code written by AI by **running it**. The released version covers 10 Python
+patterns. For each one it runs your file on fixed test data, checks properties we expect of a right
+answer, and tries it through several independent lenses. Every pattern ships with a reference
+implementation from the signed AURA pattern library. No language model takes part in any verdict.
+
+A `PASS` means your code met those checks. It does not prove the code is correct: see
+[What PASS means](#what-pass-means).
 
 **New here? Start with [`docs/getting-started.md`](docs/getting-started.md):** from a clean clone
 to a real PASS and a real FAIL in a few minutes.
@@ -27,20 +30,28 @@ passes, and a suite that never looks at the broken line passes too.
 
 ForgeProof asks two questions that do not depend on trusting the author:
 
-1. **Does this code behave like a correct implementation?** It runs your file and a reference
-   implementation on the same seed-locked input, and judges the result through several
-   independent lenses (below).
+1. **Does this code behave the way a correct implementation must?** It runs your file on
+   seed-locked input, checks properties of the result, and judges it through several independent
+   lenses (below).
 2. **Would the tests notice if the code were wrong?** The shared tools in `tools/` plant small
    deliberate bugs ("mutants"), re-run the tests, and report which bugs the suite missed.
 
 ## Status
 
-Alpha (0.2.0), on PyPI as [`forgeproof-cli`](https://pypi.org/project/forgeproof-cli/)
+Alpha (0.2.1), on PyPI as [`forgeproof-cli`](https://pypi.org/project/forgeproof-cli/)
 (`forgeproof` is too close to an existing project there); the command and the import are
-`forgeproof`. The verify gate covers 10 Python
-patterns. Several commands (`scout`, `learn`, `ledger`, `chaos-calibrate`) are advisory or
-plumbing today. **`KNOWN-DEBT.md` lists every known gap**: what it
-is, where, what "fixed" will look like, and who owns it.
+`forgeproof`. It has no outside users that we know of yet.
+
+- **Released:** the `verify` gate, for 10 Python patterns. Several commands (`scout`, `learn`,
+  `ledger`, `chaos-calibrate`) are advisory or plumbing today.
+- **In development, not released:** a generator that makes checks for more of the pattern library.
+  On a fresh random sample of 100 Python patterns, **10 got a check we would ship** (95% interval
+  5.5 to 17.4%, measured 2026-12-05). The other 90 got none. 21 such checks are public, with their
+  known blind spots, in the pattern library's
+  [`checks/`](https://github.com/myfjin/aura-pattern-library/tree/master/checks).
+
+**`KNOWN-DEBT.md` lists the known gaps**: what each one is, where, what "fixed" will look like, and
+who owns it.
 
 ## Install
 
@@ -98,13 +109,43 @@ used) and stop working in 0.3.0.
 # List gate-ready patterns
 forgeproof list
 
-# Verify a user implementation against a seed-locked oracle
+# Check your file against one pattern
 forgeproof verify myfile.py --pattern linear_regression_gd
 ```
 
 A verdict is `PASS`, `FAIL`, `UNSTABLE` or `UNSUPPORTED`, with one line per lens. `UNSUPPORTED`
 means a lens could not measure here and says why; it is never a pass in disguise. `UNSTABLE`
-means a lens errored or the references disagreed, so no verdict could be trusted.
+means a lens errored, so no verdict could be trusted. If the versions in other languages disagree
+with each other, the verdict is `FAIL` and the twin-consensus line says why.
+
+Your file must define the same function names as the matching file in `examples/`.
+
+**In CI, require exit code 0 and a line that starts with `PASS: <pattern name>`.** Known gap in
+0.2.1: a file that exits while it is being loaded can end the run with exit code 0 and no verdict
+at all. This guards against accidents, not against a file that prints that line on purpose.
+
+## What PASS means
+
+**PASS is conformance, not correctness.** Your code met the checks ForgeProof ran, on the inputs it
+ran them on. It says nothing about other inputs, and it does not mean the code is safe.
+
+- **`verify` (released, 0.2.1).** The pattern's test harness runs your code on fixed test data and
+  checks properties we expect of a right answer. For linear regression: the fit explains the data, and
+  the weights land near the true values. Some of these are broad: for four of the 10 patterns it
+  checks only that accuracy is at least 0.75. Whether your numbers match the reference's is reported
+  (`canonical_match`) but does not decide the verdict, unless your file exits before the harness
+  can test it. If the reference itself does not run cleanly, 0.2.1 prints `FAIL` with the reason
+  "Oracle run failed or timed out": that is about the reference, not your code. The other lenses
+  can lower a `PASS`, never raise a `FAIL`. `verify` can also reject correct code: a correct
+  k-means that starts from different random points can fail.
+- **Generated checks (in development).** Here `PASS` means your file gave the same results as the
+  signed reference on the calls that were run. If the reference is wrong, code with the same
+  mistake passes. These checks also still reject some correct code.
+- **The signature** on a reference proves who published it and that it has not changed. It does not
+  prove that it is right.
+- **Read the lens lines too.** A `PASS` can carry lenses that said `UNSUPPORTED`.
+
+*Definition as of 2026-12-24. When it changes, this section will say so.*
 
 ## The lenses
 
@@ -142,17 +183,21 @@ the line does not say so yet (`KNOWN-DEBT.md`, KD-6).
 1. Resolves the pattern name in the shipped catalog (`forgeproof/data/gate_catalog.json`).
 2. Loads the shipped reference implementation (`forgeproof/reference/`, byte copies of
    AURA library patterns; commit and sha256 in `reference/ORIGIN.md`).
-3. Runs the user's file in a separate process: fixed seed, 60 s timeout; network cut off where
-   the system supports it (Linux `unshare`), not on macOS.
-4. Runs the AURA oracle on the same fixture.
-5. Compares exit codes and numeric outputs within tolerance, and runs the lenses.
+3. Runs your file in a separate process: fixed seed, 60 s timeout; network cut off where the
+   system supports it (Linux `unshare`), not on macOS. **This is not a sandbox:** the metamorphic
+   and invariant lenses load your file inside ForgeProof's own process, without that timeout or
+   network cut. Only check code you would be willing to run yourself.
+4. Runs the reference file itself. If that fails or times out, 0.2.1 reports `FAIL` and says so.
+5. Checks the pattern's properties on your results, then runs the lenses. The match with the
+   reference's numbers is reported, not required (one exception: see
+   [What PASS means](#what-pass-means)).
 6. Returns PASS / FAIL / UNSTABLE / UNSUPPORTED.
 
 No LLM judgment is used in the verdict path. The gate is execution-backed.
 
 ## Catalog
 
-Python-only v1 ships with 10 curated seed-locked oracles:
+Python-only v1 ships with 10 curated patterns, each with seed-locked test data:
 
 - `kmeans_clustering`
 - `linear_regression_gd`
@@ -179,6 +224,10 @@ ForgeProof (`docs/shared-tools.md`):
 ForgeProof's own recent changes were gated this way: each step was reviewed by a separate AI
 agent session, not the one that built it, before it was merged.
 
+The methods behind these tools are written up in [`skills/`](skills/): planting bugs to test a test
+suite, attacking a gate before trusting it, keeping a set of known-bad examples, and setting a stop
+condition before measuring.
+
 ## Where the code to check comes from
 
 ForgeProof doesn't care who wrote a file. It runs it and measures what comes out. In practice,
@@ -186,14 +235,14 @@ code reaches it from four kinds of source, and each one is trusted differently.
 
 - **Your own file, or what your AI assistant just wrote.** This is the main case: a script from
   Claude Code, Copilot, Cursor or any other agent, or one you wrote yourself. If it implements one
-  of the 10 catalog patterns, `forgeproof verify yourfile.py --pattern <name>` runs it against the
-  shipped reference and gives a verdict. Code that matches no catalog pattern gets no verdict; the
+  of the 10 catalog patterns, `forgeproof verify yourfile.py --pattern <name>` runs it through
+  that pattern's checks and gives a verdict. Code that matches no catalog pattern gets no verdict; the
   shared tools above can still tell you whether its own tests would notice a bug.
 - **The examples in `examples/`.** A known-good and a known-bad file for every pattern. Use them
   to see what a real `PASS` and a real `FAIL` look like before trusting a verdict on your own code.
 - **The signed reference implementations** in `src/forgeproof/reference/`. These are byte copies
-  from the AURA pattern library, a signed collection of self-testing code patterns. They are the
-  oracles: ForgeProof compares your code with them and does not judge them.
+  from the AURA pattern library, a signed collection of self-testing code patterns. `verify`
+  runs them and reports whether your numbers match theirs. It does not judge them.
 - **Pools that `scout` and `learn` read** (advisory today, see Status). A pool is a body of
   existing code that scout searches to answer "what is this code related to?". There are two so
   far. One is a **GitHub pool**: public repositories on a list signed with two keys, each pinned
@@ -242,36 +291,39 @@ KD-7, KD-11, KD-14).
 
 ## Where ForgeProof is going
 
-ForgeProof is alpha. This is the order we plan to work in, and each step lands only with its
-tests and its known-debt entry.
+ForgeProof is alpha. These are the steps we plan. Their order can still change, and each one lands
+only with its tests and its known-debt entry.
 
-1. **Learn from what scout measures.** Scout already records facts: how well a GitHub project's
-   own tests catch planted bugs (`forgeproof github-facts`), and whether code from the crew corpus
-   was ever seen running. `learn` reads only the crew corpus today. Next it also reads the GitHub
-   facts, first by hand on a copy, and only then on a schedule (`KNOWN-DEBT.md`, KD-17 (a)).
-2. **Learn from people's corrections.** Next, scout and `learn` will suggest what looks true about
-   code that has no reference, for example "this output is always sorted". A suggestion is advice:
-   it is labelled unverified and never counts toward PASS. It becomes a check only after it is
-   turned into a test that can fail and is shown to catch a planted bug. When a person marks a
-   suggestion wrong, the correction is kept and shapes later suggestions, and we will publish how
-   often suggestions get corrected, so anyone can see whether the learning works. Prior art:
-   Daikon infers likely invariants from program runs; CodeRabbit keeps "learnings" from review
-   comments.
-3. **More reviewed GitHub projects.** About one project every one to two weeks, chosen for a long
-   history and real tests rather than for stars. Each one is pinned to one commit, licence-checked
-   file by file, and signed before scout reads it.
-4. **All six languages.** The pattern library holds Python, R, Rust, Go, C++ and JavaScript. The
-   scores scout reads exist for Python, R and Rust today; Go, C++ and JavaScript need their own
-   extractors first.
-5. **A first release on PyPI**: done. `forgeproof-cli` 0.2.0 (2026-11-26), once KD-2 was fixed so
-   that an installed copy runs every lens without a source checkout.
-6. **A free web service.** Paste code and have it checked in an isolated sandbox, with no account.
+1. **Checks for more patterns.** The generator described under Status, starting with the reasons
+   the other 90 patterns got no check. A generated check ships only if it catches bugs we plant and
+   accepts two rewrites made from the pattern's description alone.
+2. **Measure where ForgeProof is wrong, and publish the result either way:** how often a wrong
+   reference gets through, how often correct code is rejected, and what happens on AI-written code
+   that is not ours, counting the tries that find nothing.
+3. **Use what scout measures.** Scout already records facts: how well a GitHub project's own tests
+   catch planted bugs (`forgeproof github-facts`), and whether code from the crew corpus was ever
+   seen running. `learn` reads only the crew corpus today. Next it also reads the GitHub facts,
+   first by hand on a copy, and only then on a schedule (`KNOWN-DEBT.md`, KD-17 (a)).
+4. **Use people's corrections.** For code that has no reference, ForgeProof will suggest what looks
+   true, for example "this output is always sorted". A suggestion is labelled unverified and never
+   counts toward `PASS`. It becomes a check only after it is turned into a test that can fail and
+   is shown to catch a planted bug. When a person marks a suggestion wrong, that changes which
+   suggestions come first, and we will publish how often suggestions get corrected. Designed, not
+   built. Prior art: Daikon infers likely invariants from program runs; CodeRabbit keeps
+   "learnings" from review comments.
+5. **More reviewed GitHub projects,** chosen for a long history and real tests rather than for
+   stars. Each one is pinned to one commit, licence-checked file by file, and signed before scout
+   reads it.
+6. **All six languages.** The pattern library holds Python, R, Rust, Go, C++ and JavaScript. Checks
+   are generated for Python only today. The scores scout reads exist for Python, R and Rust; Go,
+   C++ and JavaScript need their own extractors first.
+7. **A free web service.** Paste code and have it checked in an isolated sandbox, with no account.
    You choose whether we may keep your code to improve the checks, and we never show one person's
    code to anyone else. Prefer to keep everything private? Run this repository on your own
-   machine. This is a direction, not yet a design: it starts after the steps above, with a legal
-   review first.
+   machine. This is a direction, not yet a design, and it needs a legal review first.
 
-ForgeProof is directed by one person and largely written with AI agents. Every commit says so.
+ForgeProof is directed by one person and largely written with AI agents.
+[`CREW.md`](CREW.md) says who does what.
 
 ## How this repository is made
 
