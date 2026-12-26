@@ -292,19 +292,26 @@ KD-7, KD-11, KD-14).
 
 ## Where ForgeProof is going
 
-ForgeProof is alpha. These are the steps we plan. Their order can still change, and each one lands
-only with its tests and its known-debt entry.
+The goal is a checker that also studies. Today ForgeProof can check code only when it knows the
+pattern. We want it to work with code it has never seen: run it, work out what always holds, test
+those rules with planted bugs, remember the ones that survive, and recognise similar code next time.
 
-1. **Checks for more patterns.** The generator described under Status, starting with the reasons
-   the other 90 patterns got no check. A generated check ships only if it catches bugs we plant and
-   accepts two rewrites made from the pattern's description alone.
-2. **Measure where ForgeProof is wrong, and publish the result either way:** how often a wrong
-   reference gets through, how often correct code is rejected, and what happens on AI-written code
-   that is not ours, counting the tries that find nothing.
-3. **Use what scout measures.** Scout already records facts: how well a GitHub project's own tests
-   catch planted bugs (`forgeproof github-facts`), and whether code from the crew corpus was ever
-   seen running. `learn` reads only the crew corpus today. Next it also reads the GitHub facts,
-   first by hand on a copy, and only then on a schedule (`KNOWN-DEBT.md`, KD-17 (a)).
+**It does not do this today.** Some parts exist (scout, the GitHub facts, the first `learn`),
+others are missing, and they are not connected. ForgeProof is alpha. These are the steps we plan.
+Their order can still change, and each one lands only with its tests and its known-debt entry.
+
+1. **Let scout see more.** Scout looks for code related to yours and never gives a verdict. Today it
+   takes only Python files, and it cannot search our own pattern library yet. Its meaning lens failed our
+   own test cases, so it stays off (`KNOWN-DEBT.md`, KD-15 (a)).
+2. **Connect the parts into one run:** test new code in a closed box, look for something similar,
+   suggest rules, plant bugs, keep only the rules that notice them, and use them next time. Scout
+   already records facts: how well a GitHub project's own tests catch planted bugs
+   (`forgeproof github-facts`), and whether code from the crew corpus was ever seen running. `learn`
+   does not read the GitHub facts yet. First everything runs by hand on a copy, and only then on a
+   schedule (KD-17 (a)).
+3. **Test whether it really recognises code.** Functions it has studied come back rewritten, some of
+   them broken, together with functions it has never seen. We set the pass mark before the test and
+   publish the result either way.
 4. **Use people's corrections.** For code that has no reference, ForgeProof will suggest what looks
    true, for example "this output is always sorted". A suggestion is labelled unverified and never
    counts toward `PASS`. It becomes a check only after it is turned into a test that can fail and
@@ -312,16 +319,24 @@ only with its tests and its known-debt entry.
    suggestions come first, and we will publish how often suggestions get corrected. Designed, not
    built. Prior art: Daikon infers likely invariants from program runs; CodeRabbit keeps
    "learnings" from review comments.
-5. **More reviewed GitHub projects,** chosen for a long history and real tests rather than for
-   stars. Each one is pinned to one commit, licence-checked file by file, and signed before scout
-   reads it.
-6. **All six languages.** The pattern library holds Python, R, Rust, Go, C++ and JavaScript. Checks
+5. **Measure where ForgeProof is wrong, and publish the result either way:** how often a wrong
+   reference gets through, how often correct code is rejected, and what happens on AI-written code
+   that is not ours, counting the tries that find nothing.
+6. **Checks for more patterns.** The generator described under Status, starting with the reasons
+   the other 90 patterns got no check. A generated check ships only if it catches bugs we plant and
+   accepts two rewrites made from the pattern's description alone. New library patterns should come
+   with a check from the first day, and whoever makes a pattern never approves it.
+7. **All six languages.** The pattern library holds Python, R, Rust, Go, C++ and JavaScript. Checks
    are generated for Python only today. The scores scout reads exist for Python, R and Rust; Go,
-   C++ and JavaScript need their own extractors first.
-7. **A free web service.** Paste code and have it checked in an isolated sandbox, with no account.
+   C++ and JavaScript need their own extractors first. JavaScript with TypeScript comes next.
+8. **A free web service.** Paste code and have it checked in an isolated sandbox, with no account.
    You choose whether we may keep your code to improve the checks, and we never show one person's
    code to anyone else. Prefer to keep everything private? Run this repository on your own
    machine. This is a direction, not yet a design, and it needs a legal review first.
+
+All along, we will add more reviewed GitHub projects for it to study, chosen for a long history
+and real tests rather than for stars. Each one is pinned to one commit, licence-checked file by
+file, and signed before scout reads it.
 
 ForgeProof is directed by one person and largely written with AI agents.
 [`CREW.md`](CREW.md) says who does what.
