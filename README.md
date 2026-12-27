@@ -139,14 +139,19 @@ ran them on. It says nothing about other inputs, and it does not mean the code i
   not your code (`KNOWN-DEBT.md`, KD-19). The other lenses
   can lower a `PASS`, never raise a `FAIL`. `verify` can also reject correct code: a correct
   k-means that starts from different random points can fail.
+  Other correct code that draws random numbers without a fixed seed can fail too: the guard lens takes
+  the difference between two runs for a swallowed NaN. Found 2026-12-27; fixed in our working version,
+  not released yet.
 - **Generated checks (in development).** Here `PASS` means your file gave the same results as the
   signed reference on the calls that were run. If the reference is wrong, code with the same
   mistake passes. These checks also still reject some correct code.
 - **The signature** on a reference proves who published it and that it has not changed. It does not
   prove that it is right.
 - **Read the lens lines too.** A `PASS` can carry lenses that said `UNSUPPORTED`.
+  The guard lens can also say `PASS`, "all NaN inputs handled", about a result it cannot look into, such as
+  an object of your own class.
 
-*Definition as of 2026-12-25 (0.2.2: matching numbers can no longer give a `PASS`). When it changes,
+*Definition as of 2026-12-27, for 0.2.2 (since that version, matching numbers can no longer give a `PASS`). When it changes,
 this section will say so.*
 
 ## The lenses
